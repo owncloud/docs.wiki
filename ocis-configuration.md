@@ -73,9 +73,8 @@ Nice! And reva logs this:
 3. the request
 
 ## Authentication
-Let us put a basic authentication in front of the helloworldsvc.
+Let us put a basic authentication in front of the helloworldsvc and move it to a different endpoint ... `/hello`:
 ```
-
 [core]
 # limit to one core
 max_cpus = "1"
