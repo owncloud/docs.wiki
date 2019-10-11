@@ -91,8 +91,12 @@ mode = "console"
 address = "0.0.0.0:9998"
 # run the helloworldsvc
 enabled_services = ["helloworldsvc"]
-# run requests throug an authentication middleware
+# run requests through an authentication middleware
 enabled_middlewares = ["auth"]
+
+[http.services.helloworldsvc]
+# let us put hello to another prefix
+prefix = "hello"
 
 [http.middlewares.auth]
 # The actual authentication is implemented in a separate service.
@@ -128,29 +132,29 @@ secret = "supersecret"
 ```
 Ok ... I see things are getting more complicated. Let's run this. The curl result lets us better examin why we set all the token strategy/manager/header stuff.
 ```
- cmd/revad/revad -c my/auth-basic-demo.toml -p revad.pid
-11:29AM WRN cmd/revad/grace/grace.go:174 > error reading pidfile pid=17957 pkg=grace
-11:29AM INF cmd/revad/grace/grace.go:183 > pidfile written to revad.pid pid=17957 pkg=grace
-11:29AM INF cmd/revad/main.go:90 > version= commit=2f9d640 branch=feature/tus go_version=go1.13.1 build_date=2019-10-10T20:08:05+0200 build_platform=linux/amd64 pid=17957
-11:29AM INF cmd/revad/main.go:91 > running on 1 cpus pid=17957
-11:29AM INF cmd/revad/httpserver/httpserver.go:233 > http service enabled: helloworldsvc@/ pid=17957 pkg=httpserver
-11:29AM INF cmd/revad/httpserver/httpserver.go:212 > http middleware enabled: auth pid=17957 pkg=httpserver
-11:29AM INF cmd/revad/httpserver/httpserver.go:281 > chainning http middleware auth with priority  100 pid=17957 pkg=httpserver
-11:29AM INF cmd/revad/httpserver/httpserver.go:134 > http server listening at tcp:0.0.0.0:9998 pid=17957 pkg=httpserver
-11:29AM INF cmd/revad/grpcserver/grpcserver.go:177 > grpc service enabled: authsvc pid=17957 pkg=grpcserver
-11:29AM INF cmd/revad/grpcserver/grpcserver.go:141 > grpc server listening at tcp:127.0.0.1:9999 pid=17957 pkg=grpcserver
-11:29AM WRN cmd/revad/svcs/httpsvcs/handlers/auth/auth.go:155 > core access token not set pid=17957 pkg=httpserver traceid=79f2236a43b04662a4e7bcf062c30190
-11:29AM INF cmd/revad/svcs/grpcsvcs/authsvc/authsvc.go:170 > user einstein authenticated pid=17957 pkg=grpcserver traceid=79f2236a43b04662a4e7bcf062c30190
-11:29AM INF cmd/revad/svcs/grpcsvcs/interceptors/log/log.go:69 > unary code=OK end="11/Oct/2019:11:29:49 +0200" from=tcp://127.0.0.1:53370 pid=17957 pkg=grpcserver start="11/Oct/2019:11:29:49 +0200" time_ns=232883 traceid=79f2236a43b04662a4e7bcf062c30190 uri=/cs3.authv0alpha.AuthService/GenerateAccessToken user-agent=grpc-go/1.23.0
-11:29AM INF cmd/revad/svcs/httpsvcs/handlers/auth/auth.go:187 > core access token generated pid=17957 pkg=httpserver traceid=79f2236a43b04662a4e7bcf062c30190
-11:29AM INF cmd/revad/httpserver/httpserver.go:256 > http routing: head= tail=/ svc= pid=17957 pkg=httpserver
-11:29AM INF cmd/revad/svcs/httpsvcs/helloworldsvc/helloworldsvc.go:68 > error writing response pid=17957 pkg=httpserver traceid=79f2236a43b04662a4e7bcf062c30190
-11:29AM INF cmd/revad/svcs/httpsvcs/handlers/log/log.go:112 > http end="11/Oct/2019:11:29:49 +0200" host=::1 method=GET pid=17957 pkg=httpserver proto=HTTP/1.1 size=12 start="11/Oct/2019:11:29:49 +0200" status=200 time_ns=1501999 traceid=79f2236a43b04662a4e7bcf062c30190 uri=/ url=/
+$ cmd/revad/revad -c my/auth-basic-demo.toml -p revad.pid
+11:46AM WRN cmd/revad/grace/grace.go:174 > error reading pidfile pid=28881 pkg=grace
+11:46AM INF cmd/revad/grace/grace.go:183 > pidfile written to revad.pid pid=28881 pkg=grace
+11:46AM INF cmd/revad/main.go:90 > version= commit=2f9d640 branch=feature/tus go_version=go1.13.1 build_date=2019-10-10T20:08:05+0200 build_platform=linux/amd64 pid=28881
+11:46AM INF cmd/revad/main.go:91 > running on 1 cpus pid=28881
+11:46AM INF cmd/revad/httpserver/httpserver.go:233 > http service enabled: helloworldsvc@/hello pid=28881 pkg=httpserver
+11:46AM INF cmd/revad/httpserver/httpserver.go:212 > http middleware enabled: auth pid=28881 pkg=httpserver
+11:46AM INF cmd/revad/httpserver/httpserver.go:281 > chainning http middleware auth with priority  100 pid=28881 pkg=httpserver
+11:46AM INF cmd/revad/httpserver/httpserver.go:134 > http server listening at tcp:0.0.0.0:9998 pid=28881 pkg=httpserver
+11:46AM INF cmd/revad/grpcserver/grpcserver.go:177 > grpc service enabled: authsvc pid=28881 pkg=grpcserver
+11:46AM INF cmd/revad/grpcserver/grpcserver.go:141 > grpc server listening at tcp:127.0.0.1:9999 pid=28881 pkg=grpcserver
+11:46AM WRN cmd/revad/svcs/httpsvcs/handlers/auth/auth.go:155 > core access token not set pid=28881 pkg=httpserver traceid=56962a24fe10e2dcf1df86ec7a32918a
+11:46AM INF cmd/revad/svcs/grpcsvcs/authsvc/authsvc.go:170 > user einstein authenticated pid=28881 pkg=grpcserver traceid=56962a24fe10e2dcf1df86ec7a32918a
+11:46AM INF cmd/revad/svcs/grpcsvcs/interceptors/log/log.go:69 > unary code=OK end="11/Oct/2019:11:46:58 +0200" from=tcp://127.0.0.1:34014 pid=28881 pkg=grpcserver start="11/Oct/2019:11:46:58 +0200" time_ns=223564 traceid=56962a24fe10e2dcf1df86ec7a32918a uri=/cs3.authv0alpha.AuthService/GenerateAccessToken user-agent=grpc-go/1.23.0
+11:46AM INF cmd/revad/svcs/httpsvcs/handlers/auth/auth.go:187 > core access token generated pid=28881 pkg=httpserver traceid=56962a24fe10e2dcf1df86ec7a32918a
+11:46AM INF cmd/revad/httpserver/httpserver.go:256 > http routing: head=hello tail=/ svc=hello pid=28881 pkg=httpserver
+11:46AM INF cmd/revad/svcs/httpsvcs/helloworldsvc/helloworldsvc.go:68 > error writing response pid=28881 pkg=httpserver traceid=56962a24fe10e2dcf1df86ec7a32918a
+11:46AM INF cmd/revad/svcs/httpsvcs/handlers/log/log.go:112 > http end="11/Oct/2019:11:46:58 +0200" host=::1 method=GET pid=28881 pkg=httpserver proto=HTTP/1.1 size=12 start="11/Oct/2019:11:46:58 +0200" status=200 time_ns=1471402 traceid=56962a24fe10e2dcf1df86ec7a32918a uri=/hello url=/hello
 ```
 
 Now need to send credentials:
 ```
-curl http://localhost:9998/ -v -u einstein:relativity
+curl http://localhost:9998/hello -v -u einstein:relativity
 *   Trying ::1:9998...
 * TCP_NODELAY set
 * Connected to localhost (::1) port 9998 (#0)
@@ -176,7 +180,7 @@ Hello World!
 As you can see the response contains an `X-Access-Token` in JWT format. Going back to the reva config you will be able to spot where we configured this. This header can now also be used to authenticate subsequent requests:
 
 ```
-curl http://localhost:9998/ -v -H 'X-Access-Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJyZXZhIiwiZXhwIjoxNTcwNzg5Nzg5LCJpYXQiOjE1NzA3ODYxODksImlzcyI6Imh0dHA6Ly9sb2NhbGhvc3Q6OTk5OCIsInVzZXIiOnsiaWQiOnsiaWRwIjoiaHR0cDovL2xvY2FsaG9zdDo5OTk4Iiwib3BhcXVlX2lkIjoiNGM1MTBhZGEtYzg2Yi00ODE1LTg4MjAtNDJjZGY4MmMzZDUxIn0sInVzZXJuYW1lIjoiZWluc3RlaW4iLCJtYWlsIjoiZWluc3RlaW5AZXhhbXBsZS5vcmciLCJkaXNwbGF5X25hbWUiOiJBbGJlcnQgRWluc3RlaW4iLCJncm91cHMiOlsic2FpbGluZy1sb3ZlcnMiLCJ2aW9saW4taGF0ZXJzIiwicGh5c2ljcy1sb3ZlcnMiXX19.YoPsbXI18hjmdazc9XWA7UYDRfkkHk2c-cJ66ijSKB4'
+curl http://localhost:9998/hello -v -H 'X-Access-Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJyZXZhIiwiZXhwIjoxNTcwNzg5Nzg5LCJpYXQiOjE1NzA3ODYxODksImlzcyI6Imh0dHA6Ly9sb2NhbGhvc3Q6OTk5OCIsInVzZXIiOnsiaWQiOnsiaWRwIjoiaHR0cDovL2xvY2FsaG9zdDo5OTk4Iiwib3BhcXVlX2lkIjoiNGM1MTBhZGEtYzg2Yi00ODE1LTg4MjAtNDJjZGY4MmMzZDUxIn0sInVzZXJuYW1lIjoiZWluc3RlaW4iLCJtYWlsIjoiZWluc3RlaW5AZXhhbXBsZS5vcmciLCJkaXNwbGF5X25hbWUiOiJBbGJlcnQgRWluc3RlaW4iLCJncm91cHMiOlsic2FpbGluZy1sb3ZlcnMiLCJ2aW9saW4taGF0ZXJzIiwicGh5c2ljcy1sb3ZlcnMiXX19.YoPsbXI18hjmdazc9XWA7UYDRfkkHk2c-cJ66ijSKB4'
 *   Trying ::1:9998...
 * TCP_NODELAY set
 * Connected to localhost (::1) port 9998 (#0)
