@@ -360,8 +360,41 @@ you should see the three users
 If you need to get rid of it `docker rm ocis-openldap-container` is your friend.
 
 ### setting up a Kopano Konnectd
-Now we need a Kopano Konnectd service that uses this openldap server.
+Now we need a Kopano Konnectd service that uses this openldap server. We need a fow files, so let us bundle them in a subdir:
+```
+$ mkdir kopano
+$ openssl rand -out kopano/konnectd-encryption.key 32
+$ openssl genpkey -algorithm RSA -out kopano/konnectd-tokens-signing-key.pem -pkeyopt rsa_keygen_bits:4096
+```
+also we need a client configuration:
+```
+$ cat kopano/konnectd-identifier-registration.yaml
+---
 
+# OpenID Connect client registry.
+clients:
+  - id: phoenix
+    name: phoenix
+    trusted: yes
+    secret: phoenix-secret
+    application_type: web
+    insecure: yes
+    redirect_uris:
+       - http://localhost:8300/oidc-callback.html
+    origins:
+       - http://localhost:8300
+
+  - id: reva
+    name: reva
+    trusted: yes
+    secret: reva-secret
+    application_type: web
+    insecure: yes
+
+```
+That is a yaml file, so the three dashes at the top are important.
+
+Now, see if we can run it like this:
 ```
 docker run \           
   --env LDAP_URI="ldap://ocis-openldap-container:389" \
@@ -382,4 +415,51 @@ docker run \
   serve --iss=https://localhost:8777 --log-level debug kc
 ```
 
-Remember I said iss needs to be https ... so we need a reverse proxy infront of konnectd.
+Remember I said iss needs to be https ... we need a reverse proxy infront of konnectd.
+
+### Reverse proxy for https
+To configure caddy we need a Caddyfile:
+```
+$ cat Caddyfile 
+localhost:8778 {
+ errors stderr
+ log stdout
+
+ tls self_signed
+
+ # konnect oidc
+ proxy /.well-known/openid-configuration oidc-konnectd:8777
+ proxy /konnect/v1/jwks.json oidc-konnectd:8777
+ proxy /konnect/v1/token oidc-konnectd:8777
+ proxy /konnect/v1/userinfo oidc-konnectd:8777
+ proxy /konnect/v1/static oidc-konnectd:8777
+ proxy /konnect/v1/session oidc-konnectd:8777
+
+ # konnect identifier login area
+ proxy /signin/ oidc-konnectd:8777 {
+  transparent
+ }
+
+}
+```
+
+Then we can start it with
+```
+docker run \        
+  -p 8778:8778 \
+  --name ocis-caddy \
+  --volume $PWD/Caddyfile:/etc/Caddyfile \
+  abiosoft/caddy:no-stats
+```
+
+But, of course, now all the containers dont know about each other. If we try 
+```
+$ curl https://localhost:8778/.well-known/openid-configuration -k
+502 Bad Gateway
+```
+
+And caddy will log
+```
+172.17.0.1 - - [11/Oct/2019:14:37:39 +0000] "GET /.well-known/openid-configuration HTTP/2.0" 502 16
+11/Oct/2019:14:37:39 +0000 [ERROR 502 /.well-known/openid-configuration] dial tcp: lookup oidc-konnectd on 192.168.1.1:53: no such host
+```
