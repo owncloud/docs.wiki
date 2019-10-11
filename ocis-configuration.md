@@ -220,7 +220,145 @@ It saves us communicating with other backend services. Now there are some securi
   }
 }
 ```
-OIDC for that reason recomments using an opaqe Bearer token instead of a JWT. But setting it up is a little more complicated.
+OpenID Connect for that reason recomments using an opaqe Bearer token instead of a JWT. But setting it up is a little more complicated.
 
-## oidc auth
-To be continued ...
+## OpenID Connect auth
+
+First of all, OpenID Connect is a protocol that delegates authentication to an external identity provider. While reva has a built in minimal, insecure openid connect provider for development, here, I want to focus on how to set up Kopano Konnectd with reva & phoenix:
+
+1. set up an open ldap server as a common user backend
+2. set up kopano konnectd as as an OIDC Identity Provider
+3. set up a reverse proxy to add https (in Openid COnnect an [Issuer Identifier (iss)](https://openid.net/specs/openid-connect-core-1_0.html#IssuerIdentifier) MUST start with `https`)
+4. set up reva to use oidc auth
+5. set up phoenix to use the IdP and a local reva instance
+
+### OpenLDAP
+
+First a set of demo users in ldif format:
+
+```
+$ cat demo.ldif
+# extended LDIF
+#
+# LDAPv3
+# base <dc=example,dc=org> with scope subtree
+# filter: (objectclass=*)
+# requesting: ALL
+#
+
+# people, example.org
+dn: ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+
+# groups, example.org
+dn: ou=groups,dc=example,dc=org
+objectClass: organizationalUnit
+ou: groups
+
+# einstein, people, example.org
+dn: uid=einstein,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Albert Einstein
+sn: Einstein
+uid: einstein
+userPassword: relativity
+mail: einstein@example.org
+#homeDirectory: /home/einstein
+
+# marie, people, example.org
+dn: uid=marie,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Marie Curie
+sn: Curie
+uid: marie
+userPassword: radioactivity
+mail: marie@example.org
+#homeDirectory: /home/marie
+
+# richard, people, example.org
+dn: uid=richard,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Richard Feynman
+sn: Feynman
+uid: richard
+userPassword: superfluidity
+mail: richard@example.org
+#homeDirectory: /home/richard
+
+# physics-lovers, groups, example.org
+dn: cn=physics-lovers,ou=groups,dc=example,dc=org
+objectClass: groupOfNames
+member: uid=einstein,ou=people,dc=example,dc=org
+member: uid=marie,ou=people,dc=example,dc=org
+member: uid=richard,ou=people,dc=example,dc=org
+description: group of physics lovers
+cn: physics-lovers
+
+# sailing-lovers, groups, example.org
+dn: cn=sailing-lovers,ou=groups,dc=example,dc=org
+objectClass: groupOfNames
+member: uid=einstein,ou=people,dc=example,dc=org
+description: group of sailing lovers
+cn: sailing-lovers
+
+# violin-haters, groups, example.org
+dn: cn=violin-haters,ou=groups,dc=example,dc=org
+objectClass: groupOfNames
+member: uid=einstein,ou=people,dc=example,dc=org
+description: group of violin haters
+cn: violin-haters
+
+# radium-lovers, groups, example.org
+dn: cn=radium-lovers,ou=groups,dc=example,dc=org
+objectClass: groupOfNames
+member: uid=marie,ou=people,dc=example,dc=org
+description: group of radium lovers
+cn: radium-lovers
+
+# polonium-lovers, groups, example.org
+dn: cn=polonium-lovers,ou=groups,dc=example,dc=org
+objectClass: groupOfNames
+member: uid=marie,ou=people,dc=example,dc=org
+description: group of polonium lovers
+cn: polonium-lovers
+
+# quantum-lovers, groups, example.org
+dn: cn=quantum-lovers,ou=groups,dc=example,dc=org
+objectClass: groupOfNames
+member: uid=richard,ou=people,dc=example,dc=org
+description: group of quantum lovers
+cn: quantum-lovers
+
+# philosophy-haters, groups, example.org
+dn: cn=philosophy-haters,ou=groups,dc=example,dc=org
+objectClass: groupOfNames
+member: uid=richard,ou=people,dc=example,dc=org
+description: group of philosophy haters
+cn: philosophy-haters
+```
+
+Let us start an ldap server with this ldif using docker:
+```
+$ docker run \
+  --env LDAP_ADMIN_PASSWORD="ldap-secret" \
+  -p 389:389 \
+  -p 636:636 \
+  --name ocis-openldap-container \
+  --volume $PWD/demo.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-demo.ldif \
+  --detach \
+ osixia/openldap --copy-service --loglevel debug
+```
+
+double check it works:
+```
+ldapsearch -x -H ldap://localhost -b ou=people,dc=example,dc=org -D "cn=admin,dc=example,dc=org" -w ldap-secret
+...
+you should see the three users
+```
+
+If you need to get rid of it `docker rm ocis-openldap-container` is your friend.
+
+### setting up a Kopano Konnectd
+Now we need a Kopano Konnectd service that uses this openldap server.
+
