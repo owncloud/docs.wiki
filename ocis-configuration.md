@@ -362,3 +362,24 @@ If you need to get rid of it `docker rm ocis-openldap-container` is your friend.
 ### setting up a Kopano Konnectd
 Now we need a Kopano Konnectd service that uses this openldap server.
 
+```
+docker run \           
+  --env LDAP_URI="ldap://ocis-openldap-container:389" \
+  --env LDAP_BINDDN="cn=admin,dc=example,dc=org" \
+  --env LDAP_BINDPW="ldap-secret" \
+  --env LDAP_BASEDN="dc=example,dc=org" \
+  --env LDAP_SCOPE="sub" \
+  --env LDAP_LOGIN_ATTRIBUTE="uid" \
+  --env LDAP_EMAIL_ATTRIBUTE="mail" \
+  --env LDAP_NAME_ATTRIBUTE="cn" \
+  --env LDAP_FILTER="(objectClass=*)" \
+  --env IDENTIFIER_REGISTRATION_CONF="/etc/kopano/konnectd-identifier-registration.yaml" \
+  --publish 127.0.0.1:8777:8777  --name ocis-konnectd \
+  --volume $PWD/kopano/konnectd-identifier-registration.yaml:/etc/kopano/konnectd-identifier-registration.yaml:ro \
+  --volume $PWD/kopano/konnectd-tokens-signing-key.pem:/run/secrets/konnectd_signing_private_key:ro \
+  --volume $PWD/kopano/konnectd-encryption.key:/run/secrets/konnectd_encryption_secret:ro \
+  kopano/konnectd:latest \
+  serve --iss=https://localhost:8777 --log-level debug kc
+```
+
+Remember I said iss needs to be https ... so we need a reverse proxy infront of konnectd.
