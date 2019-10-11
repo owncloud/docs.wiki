@@ -1,0 +1,223 @@
+_I need place to document how to configure and run the different services that make up ocis. Thas is a fast moving target. But since https://github.com/owncloud/ocis has no wiki I figured I'll put this here._ :man_shrugging: 
+
+# reva
+## Empty config
+Lets see what happens when reva is started with an empty config file
+```json
+$ cmd/revad/revad -c empty.toml -p empty.pid  
+{"level":"warn","pid":6593,"pkg":"grace","error":"os: process already finished","time":"2019-10-11T10:28:11+02:00","caller":"/home/jfd/Repositories/reva/cmd/revad/grace/grace.go:165","message":"error sending zero kill signal to current process"}
+{"level":"info","pid":6593,"pkg":"grace","time":"2019-10-11T10:28:11+02:00","caller":"/home/jfd/Repositories/reva/cmd/revad/grace/grace.go:183","message":"pidfile written to minimal.pid"}
+{"level":"info","pid":6593,"time":"2019-10-11T10:28:11+02:00","caller":"/home/jfd/Repositories/reva/cmd/revad/main.go:90","message":"version= commit=2f9d640 branch=feature/tus go_version=go1.13.1 build_date=2019-10-10T20:08:05+0200 build_platform=linux/amd64"}
+{"level":"info","pid":6593,"time":"2019-10-11T10:28:11+02:00","caller":"/home/jfd/Repositories/reva/cmd/revad/main.go:91","message":"running on 4 cpus"}
+{"level":"info","pid":6593,"pkg":"httpserver","time":"2019-10-11T10:28:11+02:00","caller":"/home/jfd/Repositories/reva/cmd/revad/httpserver/httpserver.go:134","message":"http server listening at tcp:0.0.0.0:9998"}
+{"level":"info","pid":6593,"pkg":"grpcserver","time":"2019-10-11T10:28:11+02:00","caller":"/home/jfd/Repositories/reva/cmd/revad/grpcserver/grpcserver.go:141","message":"grpc server listening at tcp:0.0.0.0:9999"}
+```
+By default reva starts to listen on 9998 for HTTP requests and on 9999 for GRPC requests.
+
+and if we curl the server:
+```
+$ curl http://localhost:9998/
+{"level":"info","pid":6593,"pkg":"httpserver","time":"2019-10-11T10:28:17+02:00","caller":"/home/jfd/Repositories/reva/cmd/revad/httpserver/httpserver.go:269","message":"http routing: head= tail=/ svc=not-found"}
+{"level":"warn","pid":6593,"pkg":"httpserver","traceid":"eabc73605001e288dfea57dd5ddecdf5","host":"::1","method":"GET","uri":"/","url":"/","proto":"HTTP/1.1","status":404,"size":0,"start":"11/Oct/2019:10:28:17 +0200","end":"11/Oct/2019:10:28:17 +0200","time_ns":75695,"time":"2019-10-11T10:28:17+02:00","caller":"/home/jfd/Repositories/reva/cmd/revad/svcs/httpsvcs/handlers/log/log.go:112","message":"http"}
+```
+Hm, two entries? The first is logged to diagnose routing requests. The second is the actual request.
+- [ ] TODO change loglevel of rouing to debug
+
+In any case there is no service that would handle requests, so this is fine. A server doing nothing.
+
+## Hello world config
+Minimal, not in lines of config, but in what reva does to get a "Hello World!":
+```
+[core]
+# limit to one core
+max_cpus = "1"
+# no need to listen to grpc requests
+disable_grpc = true
+
+[log]
+# print colored console output for humans instead of json
+mode = "console"
+
+[http]
+#listen on localhost only
+address = "127.0.0.1:9998"
+# run the helloworldsvc
+enabled_services = ["helloworldsvc"]
+```
+
+If we run it now we get
+```
+$ cmd/revad/revad -c my/hello.toml -p hello.pid
+10:47AM WRN cmd/revad/grace/grace.go:174 > error reading pidfile pid=19080 pkg=grace
+10:47AM INF cmd/revad/grace/grace.go:183 > pidfile written to hello.pid pid=19080 pkg=grace
+10:47AM INF cmd/revad/main.go:90 > version= commit=2f9d640 branch=feature/tus go_version=go1.13.1 build_date=2019-10-10T20:08:05+0200 build_platform=linux/amd64 pid=19080
+10:47AM INF cmd/revad/main.go:91 > running on 1 cpus pid=19080
+10:47AM INF cmd/revad/httpserver/httpserver.go:233 > http service enabled: helloworldsvc@/ pid=19080 pkg=httpserver
+10:47AM INF cmd/revad/httpserver/httpserver.go:134 > http server listening at tcp:127.0.0.1:9998 pid=19080 pkg=httpserver
+```
+ok, slightly less stuff going on.
+
+What if we curl?
+```
+$ curl http://localhost:9998/                  
+Hello World!
+```
+Nice! And reva logs this:
+```
+10:50AM INF cmd/revad/httpserver/httpserver.go:256 > http routing: head= tail=/ svc= pid=19080 pkg=httpserver
+10:50AM INF cmd/revad/svcs/httpsvcs/helloworldsvc/helloworldsvc.go:68 > error writing response pid=19080 pkg=httpserver traceid=7ba5a12bbf5b97cf145c56f8534b84e0
+10:50AM INF cmd/revad/svcs/httpsvcs/handlers/log/log.go:112 > http end="11/Oct/2019:10:50:37 +0200" host=127.0.0.1 method=GET pid=19080 pkg=httpserver proto=HTTP/1.1 size=12 start="11/Oct/2019:10:50:37 +0200" status=200 time_ns=107622 traceid=7ba5a12bbf5b97cf145c56f8534b84e0 uri=/ url=/
+```
+1. routing
+2. TODO get that `error writing response` sorted out ... the helloworld svc needlessly always logs this, even if err is nil... PR welcome
+3. the request
+
+## Authentication
+Let us put a basic authentication in front of the helloworldsvc.
+```
+
+[core]
+# limit to one core
+max_cpus = "1"
+# now we need to listen to grpc requests because the auth service is using it
+#disable_grpc = true
+
+[log]
+# print colored console output for humans instead of json
+mode = "console"
+
+[http]
+#listen on all hosts only
+address = "0.0.0.0:9998"
+# run the helloworldsvc
+enabled_services = ["helloworldsvc"]
+# run requests throug an authentication middleware
+enabled_middlewares = ["auth"]
+
+[http.middlewares.auth]
+# The actual authentication is implemented in a separate service.
+# We are going to connect to the local instance
+gatewaysvc = "127.0.0.1:9999"
+# Read the credentials from the Basic auth header
+credential_strategy = "basic"
+# TODO explain why the token stuff is used
+token_strategy = "header"
+token_manager = "jwt"
+token_writer = "header"
+
+[http.middlewares.auth.token_managers.jwt]
+secret = "supersecret"
+[http.middlewares.auth.token_strategies.header]
+header = "X-Access-Token"
+[http.middlewares.auth.token_writers.header]
+header = "X-Access-Token"
+
+[grpc]
+address = "127.0.0.1:9999"
+# start an authsvc
+enabled_services = ["authsvc"]
+
+[grpc.services.authsvc]
+token_manager = "jwt"
+# use a set of built in demo users
+auth_manager = "demo"
+user_manager = "demo"
+
+[grpc.services.authsvc.token_managers.jwt]
+secret = "supersecret"
+```
+Ok ... I see things are getting more complicated. Let's run this. The curl result lets us better examin why we set all the token strategy/manager/header stuff.
+```
+ cmd/revad/revad -c my/auth-basic-demo.toml -p revad.pid
+11:29AM WRN cmd/revad/grace/grace.go:174 > error reading pidfile pid=17957 pkg=grace
+11:29AM INF cmd/revad/grace/grace.go:183 > pidfile written to revad.pid pid=17957 pkg=grace
+11:29AM INF cmd/revad/main.go:90 > version= commit=2f9d640 branch=feature/tus go_version=go1.13.1 build_date=2019-10-10T20:08:05+0200 build_platform=linux/amd64 pid=17957
+11:29AM INF cmd/revad/main.go:91 > running on 1 cpus pid=17957
+11:29AM INF cmd/revad/httpserver/httpserver.go:233 > http service enabled: helloworldsvc@/ pid=17957 pkg=httpserver
+11:29AM INF cmd/revad/httpserver/httpserver.go:212 > http middleware enabled: auth pid=17957 pkg=httpserver
+11:29AM INF cmd/revad/httpserver/httpserver.go:281 > chainning http middleware auth with priority  100 pid=17957 pkg=httpserver
+11:29AM INF cmd/revad/httpserver/httpserver.go:134 > http server listening at tcp:0.0.0.0:9998 pid=17957 pkg=httpserver
+11:29AM INF cmd/revad/grpcserver/grpcserver.go:177 > grpc service enabled: authsvc pid=17957 pkg=grpcserver
+11:29AM INF cmd/revad/grpcserver/grpcserver.go:141 > grpc server listening at tcp:127.0.0.1:9999 pid=17957 pkg=grpcserver
+11:29AM WRN cmd/revad/svcs/httpsvcs/handlers/auth/auth.go:155 > core access token not set pid=17957 pkg=httpserver traceid=79f2236a43b04662a4e7bcf062c30190
+11:29AM INF cmd/revad/svcs/grpcsvcs/authsvc/authsvc.go:170 > user einstein authenticated pid=17957 pkg=grpcserver traceid=79f2236a43b04662a4e7bcf062c30190
+11:29AM INF cmd/revad/svcs/grpcsvcs/interceptors/log/log.go:69 > unary code=OK end="11/Oct/2019:11:29:49 +0200" from=tcp://127.0.0.1:53370 pid=17957 pkg=grpcserver start="11/Oct/2019:11:29:49 +0200" time_ns=232883 traceid=79f2236a43b04662a4e7bcf062c30190 uri=/cs3.authv0alpha.AuthService/GenerateAccessToken user-agent=grpc-go/1.23.0
+11:29AM INF cmd/revad/svcs/httpsvcs/handlers/auth/auth.go:187 > core access token generated pid=17957 pkg=httpserver traceid=79f2236a43b04662a4e7bcf062c30190
+11:29AM INF cmd/revad/httpserver/httpserver.go:256 > http routing: head= tail=/ svc= pid=17957 pkg=httpserver
+11:29AM INF cmd/revad/svcs/httpsvcs/helloworldsvc/helloworldsvc.go:68 > error writing response pid=17957 pkg=httpserver traceid=79f2236a43b04662a4e7bcf062c30190
+11:29AM INF cmd/revad/svcs/httpsvcs/handlers/log/log.go:112 > http end="11/Oct/2019:11:29:49 +0200" host=::1 method=GET pid=17957 pkg=httpserver proto=HTTP/1.1 size=12 start="11/Oct/2019:11:29:49 +0200" status=200 time_ns=1501999 traceid=79f2236a43b04662a4e7bcf062c30190 uri=/ url=/
+```
+
+Now need to send credentials:
+```
+curl http://localhost:9998/ -v -u einstein:relativity
+*   Trying ::1:9998...
+* TCP_NODELAY set
+* Connected to localhost (::1) port 9998 (#0)
+* Server auth using Basic with user 'einstein'
+> GET / HTTP/1.1
+> Host: localhost:9998
+> Authorization: Basic ZWluc3RlaW46cmVsYXRpdml0eQ==
+> User-Agent: curl/7.66.0
+> Accept: */*
+> 
+* Mark bundle as not supporting multiuse
+< HTTP/1.1 200 OK
+< X-Access-Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJyZXZhIiwiZXhwIjoxNTcwNzg5Nzg5LCJpYXQiOjE1NzA3ODYxODksImlzcyI6Imh0dHA6Ly9sb2NhbGhvc3Q6OTk5OCIsInVzZXIiOnsiaWQiOnsiaWRwIjoiaHR0cDovL2xvY2FsaG9zdDo5OTk4Iiwib3BhcXVlX2lkIjoiNGM1MTBhZGEtYzg2Yi00ODE1LTg4MjAtNDJjZGY4MmMzZDUxIn0sInVzZXJuYW1lIjoiZWluc3RlaW4iLCJtYWlsIjoiZWluc3RlaW5AZXhhbXBsZS5vcmciLCJkaXNwbGF5X25hbWUiOiJBbGJlcnQgRWluc3RlaW4iLCJncm91cHMiOlsic2FpbGluZy1sb3ZlcnMiLCJ2aW9saW4taGF0ZXJzIiwicGh5c2ljcy1sb3ZlcnMiXX19.YoPsbXI18hjmdazc9XWA7UYDRfkkHk2c-cJ66ijSKB4
+< Date: Fri, 11 Oct 2019 09:29:49 GMT
+< Content-Length: 12
+< Content-Type: text/plain; charset=utf-8
+< 
+* Connection #0 to host localhost left intact
+Hello World!
+```
+:man_cartwheeling:  
+
+As you can see the response contains an `X-Access-Token` in JWT format. Going back to the reva config you will be able to spot where we configured this. This header can now also be used to authenticate subsequent requests:
+
+```
+curl http://localhost:9998/ -v -H 'X-Access-Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJyZXZhIiwiZXhwIjoxNTcwNzg5Nzg5LCJpYXQiOjE1NzA3ODYxODksImlzcyI6Imh0dHA6Ly9sb2NhbGhvc3Q6OTk5OCIsInVzZXIiOnsiaWQiOnsiaWRwIjoiaHR0cDovL2xvY2FsaG9zdDo5OTk4Iiwib3BhcXVlX2lkIjoiNGM1MTBhZGEtYzg2Yi00ODE1LTg4MjAtNDJjZGY4MmMzZDUxIn0sInVzZXJuYW1lIjoiZWluc3RlaW4iLCJtYWlsIjoiZWluc3RlaW5AZXhhbXBsZS5vcmciLCJkaXNwbGF5X25hbWUiOiJBbGJlcnQgRWluc3RlaW4iLCJncm91cHMiOlsic2FpbGluZy1sb3ZlcnMiLCJ2aW9saW4taGF0ZXJzIiwicGh5c2ljcy1sb3ZlcnMiXX19.YoPsbXI18hjmdazc9XWA7UYDRfkkHk2c-cJ66ijSKB4'
+*   Trying ::1:9998...
+* TCP_NODELAY set
+* Connected to localhost (::1) port 9998 (#0)
+> GET / HTTP/1.1
+> Host: localhost:9998
+> User-Agent: curl/7.66.0
+> Accept: */*
+> X-Access-Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJyZXZhIiwiZXhwIjoxNTcwNzg5Nzg5LCJpYXQiOjE1NzA3ODYxODksImlzcyI6Imh0dHA6Ly9sb2NhbGhvc3Q6OTk5OCIsInVzZXIiOnsiaWQiOnsiaWRwIjoiaHR0cDovL2xvY2FsaG9zdDo5OTk4Iiwib3BhcXVlX2lkIjoiNGM1MTBhZGEtYzg2Yi00ODE1LTg4MjAtNDJjZGY4MmMzZDUxIn0sInVzZXJuYW1lIjoiZWluc3RlaW4iLCJtYWlsIjoiZWluc3RlaW5AZXhhbXBsZS5vcmciLCJkaXNwbGF5X25hbWUiOiJBbGJlcnQgRWluc3RlaW4iLCJncm91cHMiOlsic2FpbGluZy1sb3ZlcnMiLCJ2aW9saW4taGF0ZXJzIiwicGh5c2ljcy1sb3ZlcnMiXX19.YoPsbXI18hjmdazc9XWA7UYDRfkkHk2c-cJ66ijSKB4
+> 
+* Mark bundle as not supporting multiuse
+< HTTP/1.1 200 OK
+< Date: Fri, 11 Oct 2019 09:34:54 GMT
+< Content-Length: 12
+< Content-Type: text/plain; charset=utf-8
+< 
+* Connection #0 to host localhost left intact
+Hello World!
+```
+It saves us communicating with other backend services. Now there are some security concerns with this. The JWT exposes a lot of information:
+```
+"aud": "reva",
+  "exp": 1570789789,
+  "iat": 1570786189,
+  "iss": "http://localhost:9998",
+  "user": {
+    "id": {
+      "idp": "http://localhost:9998",
+      "opaque_id": "4c510ada-c86b-4815-8820-42cdf82c3d51"
+    },
+    "username": "einstein",
+    "mail": "einstein@example.org",
+    "display_name": "Albert Einstein",
+    "groups": [
+      "sailing-lovers",
+      "violin-haters",
+      "physics-lovers"
+    ]
+  }
+}
+```
+OIDC for that reason recomments using an opaqe Bearer token instead of a JWT. But setting it up is a little more complicated.
+
+## oidc auth
+To be continued ...
