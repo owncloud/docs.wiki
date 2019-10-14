@@ -1,13 +1,16 @@
 _I need place to document how to configure and run the different services that make up ocis. Thas is a fast moving target. But since https://github.com/owncloud/ocis has no wiki I figured I'll put this here._ :man_shrugging: 
 # TODO
-- [ ] use traefik instead of caddy: traefik allows reading and dynamically changing the config, based on the running docker containers
+- [ ] use traefik instead of caddy
+  - allows reading and dynamically changing the config, based on the running docker containers
+  - can bu used with file or kubernetes based config as well
 - [ ] introduce a deployment repository that implements all this
   - [ ] use am Makefile to build
     - kopano keys
     - .env file
   - [ ] use docker-compose instead of plain docker
     - leverage .env file to customize hostnames
-
+- [ ] document how to develop in containers using vscode server: https://code.visualstudio.com/docs/remote/containers
+  - allows replacing one of the containers with a development version that a vs code client instance can attach to
 
 # reva
 ## Empty config
